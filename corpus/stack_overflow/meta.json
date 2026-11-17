@@ -1,0 +1,6 @@
+{
+  "kind": "trap",
+  "trap": "store-access-fault",
+  "message": "stack or heap overflow",
+  "expected": "handwritten"
+}

@@ -1,0 +1,5 @@
+{
+  "kind": "link-error",
+  "message": "fopen|open",
+  "expected": "handwritten"
+}

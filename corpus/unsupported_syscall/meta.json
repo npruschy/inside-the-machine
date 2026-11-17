@@ -1,0 +1,6 @@
+{
+  "kind": "trap",
+  "trap": "unsupported-syscall",
+  "message": "execve.*blocked",
+  "expected": "handwritten"
+}

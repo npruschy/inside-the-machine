@@ -1,0 +1,89 @@
+name: CI
+on:
+  push:
+    branches: [main, public-release]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint && pnpm typecheck && pnpm depcruise && pnpm audit
+
+  verify:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Restore compiler assets
+        id: compiler
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: apps/web/public/assets
+          key: compiler-arm64-${{ hashFiles('build/llvm-wasm/**', 'build/sysroot/**', 'tools/build-assets.sh', 'tools/stage-assets.mjs', 'packages/toolchain/src/sysroot-pack.ts') }}
+      - name: Build compiler assets
+        if: steps.compiler.outputs.cache-hit != 'true'
+        run: tools/build-assets.sh
+      - name: Save compiler assets
+        if: steps.compiler.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: apps/web/public/assets
+          key: ${{ steps.compiler.outputs.cache-primary-key }}
+      - name: Independent references
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld llvm
+          tools/riscv-tests/build.sh third_party/riscv-tests build-out/riscv-tests
+          DWARFDUMP="$(command -v llvm-dwarfdump)" pnpm exec tsx tools/dwarf/dump-corpus.mts
+          docker build -t im-spike tools/spike
+      - name: Unit and integration tests
+        run: |
+          pnpm test --coverage --exclude '**/trace-budget.test.ts'
+          pnpm test tests/integration/trace-budget.test.ts
+      - run: pnpm exec playwright install --with-deps chromium firefox webkit
+      - name: Browser tests
+        id: browser
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          LP_NUM_THREADS: '2'
+        run: xvfb-run -a pnpm e2e
+      - name: Upload browser failure diagnostics
+        if: failure() && steps.browser.outcome == 'failure'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: browser-failures
+          path: |
+            test-results/**/error-context.md
+            test-results/**/trace.zip
+          retention-days: 7
+      - name: Validate the browser's ELF with an independent reader
+        run: |
+          for engine in chromium firefox webkit; do
+            elf="test-results/phase0-$engine.elf"
+            test -s "$elf"
+            llvm-readelf --all "$elf" > /dev/null 2> readelf.err
+            test ! -s readelf.err || { cat readelf.err; exit 1; }
+          done
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: verified-distribution
+          path: apps/web/dist
+          if-no-files-found: error
+          retention-days: 7

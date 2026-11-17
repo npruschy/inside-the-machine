@@ -1,0 +1,2 @@
+name=ada age=36 letter=Q
+line=[the rest of the line] len=20

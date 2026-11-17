@@ -1,0 +1,6 @@
+{
+  "kind": "trap",
+  "trap": "store-access-fault",
+  "message": "read-only",
+  "expected": "handwritten"
+}

@@ -1,0 +1,41 @@
+{
+  "name": "@itm/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4173 --strictPort"
+  },
+  "dependencies": {
+    "@codemirror/autocomplete": "6.19.0",
+    "@codemirror/lang-cpp": "6.0.3",
+    "@codemirror/language": "6.11.3",
+    "@codemirror/lint": "6.9.0",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/theme-one-dark": "6.1.3",
+    "@codemirror/view": "6.38.6",
+    "@itm/datapath-model": "workspace:*",
+    "@itm/debuginfo": "workspace:*",
+    "@itm/emulator": "workspace:*",
+    "@itm/toolchain": "workspace:*",
+    "@itm/trace": "workspace:*",
+    "@itm/ui-kit": "workspace:*",
+    "@itm/viz": "workspace:*",
+    "@lezer/highlight": "1.2.5",
+    "@react-three/fiber": "9.8.1",
+    "codemirror": "6.0.2",
+    "react": "19.1.1",
+    "react-dom": "19.1.1",
+    "three": "0.186.1",
+    "zustand": "5.0.8"
+  },
+  "devDependencies": {
+    "@types/react": "19.1.13",
+    "@types/react-dom": "19.1.9",
+    "@types/three": "0.186.0",
+    "@vitejs/plugin-react": "5.2.0",
+    "vite": "7.3.8"
+  }
+}

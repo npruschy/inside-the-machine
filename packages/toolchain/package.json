@@ -1,0 +1,11 @@
+{
+  "name": "@itm/toolchain",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "dependencies": {
+    "@bjorn3/browser_wasi_shim": "0.4.2",
+    "@itm/binary": "workspace:*"
+  }
+}

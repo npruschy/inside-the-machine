@@ -1,0 +1,6 @@
+{
+  "kind": "trap",
+  "trap": "store-address-misaligned",
+  "message": "[Mm]isaligned",
+  "expected": "handwritten"
+}

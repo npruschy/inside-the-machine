@@ -1,0 +1,7 @@
+{
+  "kind": "trap",
+  "trap": "step-limit",
+  "message": "limit of",
+  "maxSteps": 2000000,
+  "expected": "handwritten"
+}

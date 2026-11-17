@@ -1,0 +1,6 @@
+{
+  "kind": "ok",
+  "exit": 0,
+  "expected": "handwritten",
+  "why": "depends on the 16 MiB layout of this environment"
+}

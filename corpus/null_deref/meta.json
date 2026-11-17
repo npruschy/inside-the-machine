@@ -1,0 +1,6 @@
+{
+  "kind": "trap",
+  "trap": "load-access-fault",
+  "message": "[Nn]ull pointer",
+  "expected": "handwritten"
+}

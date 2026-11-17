@@ -1,0 +1,6 @@
+risc-v machine len=14
+cmp=1 1 0
+risc_v machine
+machine
+7
+1 0

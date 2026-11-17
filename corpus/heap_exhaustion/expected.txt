@@ -1,0 +1,2 @@
+malloc returned NULL after 1 blocks, more than 1 MiB: 1
+small allocation still works

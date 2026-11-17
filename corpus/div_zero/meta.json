@@ -1,0 +1,6 @@
+{
+  "kind": "ok",
+  "exit": 0,
+  "expected": "handwritten",
+  "why": "RISC-V does not trap on division by zero (x/0 = -1, x%0 = x); the host would crash or differ"
+}

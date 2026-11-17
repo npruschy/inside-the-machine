@@ -1,0 +1,5 @@
+item 1: 750
+item 2: 150
+item 3: 9999
+item 4: 700
+total=11599 best=3

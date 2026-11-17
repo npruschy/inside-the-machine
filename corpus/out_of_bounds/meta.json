@@ -1,0 +1,6 @@
+{
+  "kind": "ok",
+  "exit": 0,
+  "expected": "handwritten",
+  "why": "reads a stack slot beyond the array; no trap is possible, detection arrives in Phase 3"
+}

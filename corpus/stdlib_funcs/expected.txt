@@ -1,0 +1,6 @@
+1234 -56 0
+127 511
+42 [ rest]
+9 9 0
+-3 -2
+deterministic=1 range=1

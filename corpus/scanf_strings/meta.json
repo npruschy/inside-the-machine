@@ -1,0 +1,6 @@
+{
+  "kind": "ok",
+  "exit": 0,
+  "expected": "host",
+  "stdin": "input.txt"
+}

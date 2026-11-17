@@ -1,0 +1,3 @@
+box area=35
+35 70
+size ok=1

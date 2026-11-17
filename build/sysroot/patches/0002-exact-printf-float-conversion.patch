@@ -1,0 +1,282 @@
+diff --git a/libc/stdio/dtoa.h b/libc/stdio/dtoa.h
+index 54e73b1..ec6b9b9 100644
+--- a/libc/stdio/dtoa.h
++++ b/libc/stdio/dtoa.h
+@@ -46,6 +46,8 @@
+ #endif
+ 
+ #define DTOA_MAX_DIG      17
++/* printf needs every significant digit of a double (at most 767) for exact output */
++#define DTOA_EXACT_DIG    800
+ #define DTOA_MAX_10_EXP   308
+ #define DTOA_MIN_10_EXP   (-307)
+ #define DTOA_SCALE_UP_NUM 9
+@@ -92,7 +94,7 @@
+ #define PRINTF_FLOAT_ARG(ap) (asuint(va_arg(ap, double)))
+ #elif __SIZEOF_DOUBLE__ == 8
+ #define _NEED_IO_FLOAT64
+-#define FLOAT_MAX_DIG        DTOA_MAX_DIG
++#define FLOAT_MAX_DIG        DTOA_EXACT_DIG
+ #define __float_d_engine     __dtoa_engine
+ #define __float_x_engine     __dtox_engine
+ #define PRINTF_FLOAT_ARG(ap) (asuint64(va_arg(ap, double)))
+@@ -110,7 +112,7 @@
+ #ifdef _NEED_IO_FLOAT_LARGE
+ #define DTOA_DIGITS LDTOA_MAX_DIG
+ #elif defined(_NEED_IO_FLOAT64)
+-#define DTOA_DIGITS DTOA_MAX_DIG
++#define DTOA_DIGITS DTOA_EXACT_DIG
+ #elif defined(_NEED_IO_FLOAT32)
+ #define DTOA_DIGITS FTOA_MAX_DIG
+ #else
+diff --git a/libc/stdio/dtoa_exact.c b/libc/stdio/dtoa_exact.c
+new file mode 100644
+index 0000000..bc9bdc5
+--- /dev/null
++++ b/libc/stdio/dtoa_exact.c
+@@ -0,0 +1,219 @@
++/*
++ * Exact binary-to-decimal conversion for printf (%e, %f, %g) and ecvt/fcvt.
++ *
++ * A finite double is exactly m * 2^e. This engine represents it as a ratio of big integers N/D, scales it so
++ * that 1 <= N/D < 10, and produces decimal digits by exact long division. The last digit is rounded with the
++ * exact remainder: up when it is more than half, to the even digit when it is exactly half (IEEE 754
++ * round-half-even, as glibc does). Digits beyond the shortest round-trip representation are the real ones,
++ * so "%.20f" of 0.1 prints 0.10000000000000000555 and "%.0f" of 1.5 prints 2.
++ *
++ * Replaces the Ryu-based dtoa_ryu.c for printing; parsing (strtod/scanf) still uses Ryu.
++ */
++#include "local-stdio.h"
++
++#ifdef FLOAT64
++
++#define _NEED_IO_FLOAT64
++
++#include "dtoa.h"
++
++#define LIMBS 40 /* 1280 bits: enough for m * 10^324 and 2^1074 with room for one extra decimal digit */
++
++typedef struct {
++    uint32_t w[LIMBS];
++    int      n; /* used limbs; w[n-1] != 0 unless n == 0 */
++} big_t;
++
++static void
++big_set(big_t *a, uint64_t v)
++{
++    a->w[0] = (uint32_t)v;
++    a->w[1] = (uint32_t)(v >> 32);
++    a->n = a->w[1] ? 2 : (a->w[0] ? 1 : 0);
++}
++
++static void
++big_mul_small(big_t *a, uint32_t m)
++{
++    uint64_t carry = 0;
++    for (int i = 0; i < a->n; i++) {
++        uint64_t t = (uint64_t)a->w[i] * m + carry;
++        a->w[i] = (uint32_t)t;
++        carry = t >> 32;
++    }
++    if (carry)
++        a->w[a->n++] = (uint32_t)carry;
++}
++
++static void
++big_shl(big_t *a, int s)
++{
++    int limbs = s / 32, bits = s % 32;
++    if (a->n == 0)
++        return;
++    if (bits) {
++        uint32_t carry = 0;
++        for (int i = 0; i < a->n; i++) {
++            uint32_t v = a->w[i];
++            a->w[i] = (v << bits) | carry;
++            carry = v >> (32 - bits);
++        }
++        if (carry)
++            a->w[a->n++] = carry;
++    }
++    if (limbs) {
++        for (int i = a->n - 1; i >= 0; i--)
++            a->w[i + limbs] = a->w[i];
++        for (int i = 0; i < limbs; i++)
++            a->w[i] = 0;
++        a->n += limbs;
++    }
++}
++
++static int
++big_cmp(const big_t *a, const big_t *b)
++{
++    if (a->n != b->n)
++        return a->n < b->n ? -1 : 1;
++    for (int i = a->n - 1; i >= 0; i--)
++        if (a->w[i] != b->w[i])
++            return a->w[i] < b->w[i] ? -1 : 1;
++    return 0;
++}
++
++/* a -= b, requires a >= b */
++static void
++big_sub(big_t *a, const big_t *b)
++{
++    uint64_t borrow = 0;
++    for (int i = 0; i < a->n; i++) {
++        uint64_t t = (uint64_t)a->w[i] - (i < b->n ? b->w[i] : 0) - borrow;
++        a->w[i] = (uint32_t)t;
++        borrow = (t >> 63) & 1;
++    }
++    while (a->n && a->w[a->n - 1] == 0)
++        a->n--;
++}
++
++static void
++big_mul_pow10(big_t *a, int k)
++{
++    static const uint32_t small[9] = { 1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000 };
++    for (; k >= 9; k -= 9)
++        big_mul_small(a, 1000000000u);
++    if (k)
++        big_mul_small(a, small[k]);
++}
++
++static int
++floor_div(int a, int b)
++{
++    int q = a / b;
++    if ((a % b) != 0 && ((a < 0) != (b < 0)))
++        q--;
++    return q;
++}
++
++int
++__dtoa_engine(uint64_t bits, struct dtoa *dtoa, int max_digits, bool fmode, int max_decimals)
++{
++    uint64_t mant = bits & ((1ull << 52) - 1);
++    int      bexp = (int)((bits >> 52) & 0x7ff);
++    uint8_t  flags = (bits >> 63) ? DTOA_MINUS : 0;
++
++    if (bexp == 0 && mant == 0) {
++        dtoa->digits[0] = '0';
++        dtoa->flags = flags | DTOA_ZERO;
++        dtoa->exp = 0;
++        return 1;
++    }
++    if (bexp == 0x7ff) {
++        dtoa->flags = flags | (mant ? DTOA_NAN : DTOA_INF);
++        return 0;
++    }
++
++    /* value = mant * 2^e exactly */
++    int e;
++    if (bexp == 0) {
++        e = -1074;
++    } else {
++        mant |= 1ull << 52;
++        e = bexp - 1075;
++    }
++
++    big_t N, D, T;
++    big_set(&N, mant);
++    big_set(&D, 1);
++    if (e >= 0)
++        big_shl(&N, e);
++    else
++        big_shl(&D, -e);
++
++    /* value lies in [2^(bl-1), 2^bl); estimate k = floor(log10(value)) from below, then correct upwards */
++    int bl = 64 - __builtin_clzll(mant) + e;
++    int k = floor_div((bl - 1) * 78913, 262144); /* 78913 / 2^18 < log10(2) */
++    if (k >= 0)
++        big_mul_pow10(&D, k);
++    else
++        big_mul_pow10(&N, -k);
++    for (;;) {
++        T = D;
++        big_mul_small(&T, 10);
++        if (big_cmp(&N, &T) < 0)
++            break;
++        D = T;
++        k++;
++    }
++
++    int count = fmode ? k + 1 + max_decimals : max_digits;
++    if (count > max_digits)
++        count = max_digits;
++    if (count <= 0) {
++        /* Rounding position is left of the first digit: the result is 0 or one unit at 10^(k+1). */
++        T = D;
++        big_mul_small(&T, 5);
++        if (count == 0 && big_cmp(&N, &T) > 0) { /* exactly half rounds to the even neighbour, 0 */
++            dtoa->digits[0] = '1';
++            dtoa->exp = k + 1;
++            dtoa->flags = flags;
++            return 1;
++        }
++        dtoa->exp = k;
++        dtoa->flags = flags;
++        return 0;
++    }
++
++    for (int i = 0; i < count; i++) {
++        int d = 0;
++        while (big_cmp(&N, &D) >= 0) {
++            big_sub(&N, &D);
++            d++;
++        }
++        dtoa->digits[i] = (char)('0' + d);
++        big_mul_small(&N, 10);
++    }
++
++    /* N is now 10 * remainder; compare the remainder with half a unit of the last digit */
++    T = D;
++    big_mul_small(&T, 5);
++    int c = big_cmp(&N, &T);
++    if (c > 0 || (c == 0 && ((dtoa->digits[count - 1] - '0') & 1))) {
++        int j = count - 1;
++        while (j >= 0 && dtoa->digits[j] == '9')
++            dtoa->digits[j--] = '0';
++        if (j >= 0) {
++            dtoa->digits[j]++;
++        } else {
++            dtoa->digits[0] = '1';
++            k++;
++            if (fmode && count < max_digits)
++                dtoa->digits[count++] = '0';
++        }
++    }
++
++    dtoa->exp = k;
++    dtoa->flags = flags;
++    return count;
++}
++
++#endif /* FLOAT64 */
+diff --git a/libc/stdio/meson.build b/libc/stdio/meson.build
+index d5136f4..85f8a32 100644
+--- a/libc/stdio/meson.build
++++ b/libc/stdio/meson.build
+@@ -219,7 +219,7 @@ srcs_stdio = [
+ srcs_dtoa_ryu = [
+   'atod_ryu.c',
+   'atof_ryu.c',
+-  'dtoa_ryu.c',
++  'dtoa_exact.c',
+   'ftoa_ryu.c',
+   'ryu_divpow2.c',
+   'ryu_log10.c',
+diff --git a/libc/stdio/vfprintf_float.c b/libc/stdio/vfprintf_float.c
+index b6e3150..16d62b2 100644
+--- a/libc/stdio/vfprintf_float.c
++++ b/libc/stdio/vfprintf_float.c
+@@ -31,7 +31,7 @@
+ */
+ {
+     uint8_t       sign;         /* sign character (or 0)	*/
+-    uint8_t       ndigs;        /* number of digits to convert */
++    int           ndigs;        /* number of digits to convert (up to DTOA_EXACT_DIG) */
+     unsigned char case_convert; /* subtract to correct case */
+     int           n;            /* total width */
+     uint8_t       ndigs_exp;    /* number of digis in exponent */

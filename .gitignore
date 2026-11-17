@@ -1,0 +1,14 @@
+node_modules
+dist
+.turbo
+*.log
+build/**/out
+test-results
+playwright-report
+.DS_Store
+apps/web/public/assets
+build-out
+artifacts/
+coverage/
+.env
+.env.*

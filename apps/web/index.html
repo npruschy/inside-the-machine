@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Inside the Machine</title>
+  <meta name="author" content="Noah Pruschy" />
+  <meta name="copyright" content="© 2026 Noah Pruschy. All rights reserved." />
+  <meta name="description" content="Inside the Machine: follow your C code from the compiler to a RISC-V CPU. An educational tool, in your browser." />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+</head>
+<body>
+  <div id="root"></div>
+  <noscript>Inside the Machine needs JavaScript: everything is compiled and run in your browser.</noscript>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
+</html>

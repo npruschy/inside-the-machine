@@ -1,0 +1,17 @@
+diff --git a/libc/stdio/conv_flt.c b/libc/stdio/conv_flt.c
+index 79a12b6..2f49c75 100644
+--- a/libc/stdio/conv_flt.c
++++ b/libc/stdio/conv_flt.c
+@@ -391,8 +391,11 @@ conv_flt(FLT_STREAM *stream, FLT_CONTEXT *context, width_t width, void *addr, ui
+         } while (CHECK_WIDTH() && !IS_EOF(i = scanf_getc(stream, context)));
+ 
+         if (!(flags & FL_ANY)) {
+-            if (!(flags & FL_FHEX))
++            if (!(flags & FL_FHEX)) {
++                /* The character that ended the (empty) number must stay in the input, as in ISO C. */
++                scanf_ungetc(i, stream, context);
+                 return 0;
++            }
+ #if defined(STRTOD) || defined(STRTOF) || defined(STRTOLD)
+             scanf_ungetc(i, stream, context);
+             scanf_ungetc(i, stream, context);
