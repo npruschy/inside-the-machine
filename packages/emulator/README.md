@@ -1,56 +1,35 @@
-# @itm/emulator — CPU RV32IM
+# RV32IM emulator
 
-Emulador de un solo hart RV32IM, sin MMU. Es TypeScript puro, sin dependencias del navegador, y se prueba en Node.
-Nunca ejecuta código nativo: lee el ELF como datos y calcula el efecto de cada instrucción sobre un estado
-virtual (32 registros en un `Int32Array` y la memoria en páginas de 4 KiB).
+`@itm/emulator` is a single-hart RV32IM interpreter in TypeScript. It reads an ELF executable as data and applies each instruction to a virtual CPU with 32 integer registers and memory in 4 KiB pages. The browser application uses the user-mode loader. The upstream ISA tests use a separate machine-mode harness.
 
-## Piezas
+## Source map
 
-| Fichero | Responsabilidad |
-|---|---|
-| `memory.ts` | Memoria paginada con permisos R/W/X por página; `MemFault` para accesos ilegales. |
-| `decode.ts` | Decodificador completo (mnemónico, formato, campos, inmediato). Lo usan el desensamblado y la traza. |
-| `cpu.ts` | Ejecución de RV32I+M, traps, traza por instrucción (`StepInfo`). |
-| `alu.ts` | `mulh*`, `div*`, `rem*` con la semántica exacta de RISC-V (división por cero, `INT_MIN / -1`). |
-| `layout.ts` | `MemoryLayout`: única fuente de verdad del mapa de memoria (sección 4.3). Explica los fallos de acceso. |
-| `elf.ts` | Cargador ELF32 RISC-V. |
-| `syscalls.ts` | Lista blanca de `ecall`: 63 `read`, 64 `write`, 93 `exit`, 214 `brk`. Cualquier otra detiene la ejecución con una explicación. |
-| `machine.ts` | `Machine`: CPU + memoria + syscalls + stdin/stdout. |
-| `csr.ts` | Subconjunto de modo máquina, **solo para riscv-tests**. |
+| File | Responsibility |
+| --- | --- |
+| [memory.ts](src/memory.ts) | Paged memory and read, write, and execute permissions |
+| [decode.ts](src/decode.ts) | RV32IM instruction mnemonics, formats, operands, and immediates |
+| [cpu.ts](src/cpu.ts) | Instruction execution, architectural traps, and per-instruction observations |
+| [alu.ts](src/alu.ts) | Multiplication, division, and remainder, including ISA-defined edge cases |
+| [layout.ts](src/layout.ts) | User-mode memory layout and access-fault explanations |
+| [elf.ts](src/elf.ts) | RISC-V ELF loading using the shared binary parser |
+| [syscalls.ts](src/syscalls.ts) | Guest syscall dispatch for console I/O, exit, and the program break |
+| [machine.ts](src/machine.ts) | CPU, memory, loading, and execution lifecycle |
+| [csr.ts](src/csr.ts) | Control and status registers for the ISA test harness |
 
-## Decisiones de comportamiento
+## User-mode execution
 
-- **Accesos desalineados:** generan trap con explicación (igual que Spike sin `--misaligned`). Solo el harness de
-  riscv-tests los permite, porque `rv32ui-p-ma_data` lo exige.
-- **División:** nunca lanza excepción. `x/0 = -1`, `x%0 = x`, `INT_MIN/-1 = INT_MIN`.
-- **`fence`:** no-op. **`fence.i`:** no-op solo en el harness; en programas de usuario es instrucción ilegal.
-- **`ebreak`:** detiene la ejecución con un trap `breakpoint`.
-- **Segmentos W+X:** el cargador los rechaza.
-- **Syscalls:** `write` a un fd distinto de 1/2 devuelve `-EBADF`; un buffer ilegible devuelve `-EFAULT`;
-  `read` sin datos pausa la máquina (`waiting-input`) y reintenta el `ecall` cuando llega la entrada.
-  Cada byte de stdin consumido se registra con el paso en que se leyó (`inputLog`).
-- **`brk`:** semántica de Linux (devuelve el nuevo break o el anterior si se rechaza); el heap solo crece hasta
-  `heapLimit`; al reducirlo, la memoria liberada vuelve a leerse como cero.
+`Machine.load(elf)` loads program segments at their ELF addresses and starts the program at its entry point. The default address space is 16 MiB. Pages carry read, write, and execute permissions, and the loader rejects segments that combine write and execute permissions.
 
-## Cómo funciona el harness de riscv-tests
+- Misaligned accesses trap under the default policy. `ebreak` produces a breakpoint trap. The interpreter treats `fence` as a no-op and accepts `fence.i` only in the ISA test harness.
+- RV32IM defines arithmetic outputs for division by zero and signed overflow. For signed division, division by zero yields `-1` and the remainder is the dividend. Dividing the minimum signed 32-bit value by `-1` yields that minimum value and a remainder of zero.
+- `read` (63) accepts stdin. It waits for data when the input queue is empty and returns zero at EOF. `write` (64) accepts stdout and stderr. The two calls can transfer fewer bytes than requested and return an error for a bad descriptor or a buffer the guest cannot access.
+- `exit` (93) ends the run. `brk` (214) adjusts the heap within the configured user layout and returns the resulting break. Other syscalls generate an unsupported-syscall trap.
+- The default instruction budget is 50 million. The [trace session](../../docs/architecture.md#time-and-replay) tracks its own estimated memory budget.
 
-`Machine.loadForRiscvTests(elf)` crea un modo de prueba **distinto** del de los programas de usuario:
+## ISA test harness
 
-1. **Carga:** cada segmento `PT_LOAD` se mapea con permisos RWX en su propia dirección (los tests se enlazan en
-   `0x80000000`), con accesos desalineados permitidos y sin el mapa de 16 MiB.
-2. **Modo máquina:** arranca en modo M con un `CsrFile`. Implementa `mstatus` (MIE, MPIE, MPP), `mtvec`, `mepc`,
-   `mcause`, `mtval`, `mscratch`, `misa` y `mhartid`. `satp`, `medeleg`, `mideleg`, `mie`, `pmpcfg0`, `pmpaddr0` y
-   `mnstatus` se leen como cero y se ignoran al escribir. Cualquier otro CSR provoca una excepción de instrucción
-   ilegal, que el entorno `p` tolera por diseño (instala `mtvec` antes de cada escritura dudosa).
-3. **Privilegios:** M y U. `mret` restaura el modo desde `MPP`; el entorno baja a modo usuario para ejecutar el test.
-4. **Excepciones:** se vectorizan de forma arquitectónica (`mepc`, `mcause`, `mtval`, salto a `mtvec`).
-   `ecall` genera causa 8 desde usuario y 11 desde máquina.
-5. **Éxito o fallo:** el test termina con `ecall`, el manejador del entorno escribe en el símbolo `tohost`
-   (`RVTEST_PASS` → 1; `RVTEST_FAIL` → `(subtest << 1) | 1`). El harness ejecuta paso a paso y lee `tohost` tras
-   cada instrucción: `1` es éxito, cualquier otro valor identifica el subtest que falló.
+`Machine.loadForRiscvTests(elf)` loads the test binary at its own ELF addresses, outside the default student memory layout. It maps loadable segments with read, write, and execute permissions and permits the misaligned accesses exercised by the upstream fixtures.
 
-Los ELF se construyen con `tools/riscv-tests/build.sh` (Clang nativo del mismo LLVM) en `build-out/riscv-tests`.
-El test **falla**, no se omite, si faltan.
+The harness starts in machine mode with a minimal CSR file. Architectural trap delivery saves the interrupted PC and cause, then jumps to the handler in `mtvec`. The handler uses `mret` to return to the saved PC and privilege. Test programs signal an outcome through the `tohost` symbol. A value of `1` means pass, and `(subtest << 1) | 1` identifies a failed subtest.
 
-Nada de esto es alcanzable desde un ELF de usuario: `Machine.load` no crea `CsrFile`, y el verificador del toolchain
-rechaza las instrucciones CSR antes de ejecutar.
+See the [development guide](../../docs/development.md#verification) for building the reference ELFs with Clang and LLD. The [ISA test suite](test/riscv-tests.test.ts) checks that the fixtures exist and runs each test to its result or step limit.
