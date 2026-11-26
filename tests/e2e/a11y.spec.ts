@@ -14,6 +14,14 @@ int main(void) {
 `;
 
 async function violations(page: Page, context: string) {
+  // axe measures contrast in the current animation frame. Panels fade in and the welcome art loops, so check the
+  // resting state: finish the entrance animations and hold the looping ones at their first frame.
+  await page.evaluate(() => {
+    for (const a of document.getAnimations()) {
+      if (a.effect?.getComputedTiming().iterations === Infinity) { a.pause(); a.currentTime = 0; }
+      else a.finish();
+    }
+  });
   // The app has no frames. Run axe in the page under test so a second tab cannot change its focus.
   await page.evaluate(axe.source);
   const result = await page.evaluate(() => window.axe.run({
