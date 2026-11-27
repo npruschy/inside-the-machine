@@ -109,6 +109,7 @@ details summary { cursor: pointer; display: inline; }
 /* Datapath panel */
 .datapath-scroll { overflow-x: auto; margin: 4px 0 8px; }
 .datapath-svg { width: 100%; min-width: 820px; height: auto; display: block; }
+.datapath-scroll.tall { overflow-x: visible; } .datapath-scroll.tall .datapath-svg { min-width: 0; max-width: 440px; margin-inline: auto; }
 .dp-unit rect { fill: var(--panel-2); stroke: var(--line); }
 .dp-unit text { fill: var(--muted); font-size: 11px; }
 .dp-unit.on rect { fill: #13314a; stroke: var(--read); }
