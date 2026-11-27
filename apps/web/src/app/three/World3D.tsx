@@ -393,6 +393,8 @@ export default function World3D({ tourOnly = false }: { tourOnly?: boolean } = {
       ) : (
         <div className="world-fallback"><p>Compile a program to step into the machine.</p></div>
       )}
+      {/* The cards and the stage controls. They float over the machine; on a phone held upright they sit under it. */}
+      <div className="world-dock">
       {part && parts !== null && (
         <div className="narrator parts-card" ref={cardRef} data-testid="parts-card" key={`part-${parts}`} aria-live="polite">
           <div className="narrator-in sem-current">
@@ -429,6 +431,7 @@ export default function World3D({ tourOnly = false }: { tourOnly?: boolean } = {
         </div>
       )}
       {!tourOnly && narrate && view && program && !lost && <StagesPanel controller={controller} walkEvents={walkEvents} />}
+      </div>
       {hoverUnit && !stage && <div className="unit-tip" ref={tip}><b>{UNIT_NAME[hoverUnit as keyof typeof UNIT_NAME]}</b><span>{UNIT_ROLE[hoverUnit as keyof typeof UNIT_ROLE]}</span></div>}
       {!tourOnly && about && (
         <div className="detail-float about-float" role="dialog" aria-label="About this CPU">

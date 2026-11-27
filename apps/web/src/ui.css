@@ -144,7 +144,7 @@ table { border-collapse: collapse; width: 100%; }
 .splitter.hidden { width: 0; cursor: default; } .splitter.hidden::after { display: none; }
 @media (max-width: 1050px) {
   .app { height: auto; min-height: 100vh; } .stage, .app.ws-compiler .stage, .app.ws-debugger .stage, .app.code-hidden .stage { grid-template-columns: 1fr; } .splitter { display: none; }
-  .stage > .col, .stage > .world { margin-left: 0 !important; } .col.code { height: 320px; } .world { height: 70vh; } .top { grid-template-columns: 1fr; }
+  .stage > .col, .stage > .world { margin-left: 0 !important; } .col.code { height: 320px; } .stage > .world { height: 70vh; } .top { grid-template-columns: 1fr; }
 }
 
 /* ---- The 3D world ------------------------------------------------------------------------------ */
@@ -427,3 +427,46 @@ dialog:not([open]) { display: none; }
 
 /* An open toolbar menu must remain operable over the floating inspector. */
 .world-toolbar:has(.menu[open]) { z-index: 8; }
+
+/* ---- The 3D world on phones -------------------------------------------------------------------- */
+/* The stage controls keep their icons (their names stay for screen readers), which leaves room to name the stage the
+   instruction is in, and the camera views fit in one row. */
+@container (max-width: 520px) {
+  .pp-controls .btn { padding-inline: 9px; }
+  .pp-controls .pp-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .stages-panel .pp-row { gap: 8px; flex-wrap: nowrap; }
+  .pp-stages button.on span { display: inline; } .pp-stages button.on { flex: none; }
+}
+@media (max-width: 400px) { .cam-group button { padding-inline: 4px; font-size: 12.5px; } }
+/* The cards and the stage controls float over the machine (their wrapper adds no box)... */
+.world-dock { display: contents; }
+/* ...except on a phone held upright, where they would cover half of it. There the toolbar sits above the machine and
+   the cards and stage controls under it, so nothing hides the data while it flows, and the panel takes the height of
+   the screen. */
+@media (max-width: 640px) {
+  .stage > .world { height: max(560px, calc(100svh - 24px)); }
+  .world-stage { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+  .world-stage > * { grid-row: 2 / 3; grid-column: 1 / 2; } /* both lines: an absolute box given only the first would reach the far edge */
+  .world-stage > .unit-tip { grid-row: 1 / -1; }
+  .world-stage > .world-toolbar { grid-row: 1; position: relative; inset: auto; padding: 8px 8px 4px; }
+  .world-stage > .world-toast { top: 8px; }
+  .world-stage > .world-dock { grid-row: 3; display: grid; gap: 8px; padding: 6px 8px 8px; }
+  /* The card has a fixed place, so the machine and the buttons under it do not move at every stage: a longer card
+     grows upwards over the bottom of the machine. The parts tour is clicked through, so its card takes its height. */
+  .world-dock:has(.stages-panel) { grid-template-rows: 108px auto; }
+  .world-dock:has(.parts-card) { grid-template-rows: auto auto; }
+  .world-dock .narrator { grid-row: 1; align-self: end; position: relative; z-index: 2; width: auto; transform: none !important; transition: none; will-change: auto; }
+  .world-dock .narrator-in::after { display: none; }
+  .world-dock .stages-panel { grid-row: 2; position: static; width: auto; transform: none; }
+  .world-stage > .detail-float, .world-stage > .about-float { top: 8px; left: 8px; right: 8px; width: auto; max-height: calc(100% - 16px); }
+}
+/* A phone on its side: the machine fills the screen and the stage controls fit in one row. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .stage > .world { height: max(260px, calc(100svh - 16px)); }
+  .stages-panel { display: flex; align-items: center; bottom: 8px; }
+  .stages-panel > header { flex: 1 1 auto; min-width: 0; padding-block: 6px; }
+  .stages-panel .pp-body { padding: 6px 8px 6px 0; }
+  .stages-panel .pp-row { flex-wrap: nowrap; }
+  .stages-panel .pp-stages button:not(.on) span { display: none; }
+  .stages-panel .pp-stages button { padding-inline: 6px; } .stages-panel .pp-stages button.on { flex: none; }
+}

@@ -120,9 +120,13 @@ export function CameraRig({ reducedMotion }: { reducedMotion: boolean }) {
       const chasing = !tile && packetVisible();
       if (chasing) shot.current.seen = true;
       if (tile || !shot.current.seen || chasing) {
-        let cx = (a.x + z.x) / 2, cz = (a.z + z.z) / 2, zoom = THREE.MathUtils.clamp(0.42 + sep / 36, 0.5, 0.8);
+        // On a narrow canvas (a phone held upright) the whole board is small, so the shot comes closer: it frames
+        // just the two ends of the wire, or the part being introduced.
+        const narrow = size.width < 640;
+        let cx = (a.x + z.x) / 2, cz = (a.z + z.z) / 2;
+        let zoom = narrow ? THREE.MathUtils.clamp((sep + 5) / p.width, 0.36, 0.85) : THREE.MathUtils.clamp(0.42 + sep / 36, 0.5, 0.8);
         // The components tour looks at one part at a time from a comfortable distance.
-        if (!st.walk) zoom = 0.85;
+        if (!st.walk) zoom = narrow ? 0.45 : 0.85;
         if (tile) { cx = (unit.x + tile.x) / 2; cz = (unit.z + tile.z) / 2; zoom = 0.85; }
         else if (chasing) { cx = cx * 0.35 + packetFollow.x * 0.65; cz = cz * 0.35 + packetFollow.z * 0.65; }
         wantTarget.current.set(tBase.x + (cx - tBase.x) * 0.85, tBase.y, tBase.z + (cz - tBase.z) * 0.85);

@@ -103,10 +103,10 @@ export function StagesPanel({ controller, walkEvents }: { controller: Controller
             <div className="pp-controls">
               <button type="button" className="btn icon-btn" disabled={busy || auto} onClick={() => void controller.backStep()} title="Previous stage (←)"><Icon name="back" size={15} /></button>
               <button type="button" className={"btn" + (auto ? " on" : "")} aria-pressed={auto} onClick={() => setAuto(!auto)} title="Let the stages play by themselves">
-                <Icon name={auto ? "pause" : "play"} size={14} />{auto ? "Pause" : "Auto"}
+                <Icon name={auto ? "pause" : "play"} size={14} /><span className="pp-label">{auto ? "Pause" : "Auto"}</span>
               </button>
               <button type="button" className="btn primary" disabled={busy || auto} onClick={() => void controller.forwardStep()} title="Next stage (→)">
-                {walking && walk!.index < walkEvents.length - 1 ? "Next stage" : "Next instruction"}<Icon name="forward" size={14} />
+                <span className="pp-label">{walking && walk!.index < walkEvents.length - 1 ? "Next stage" : "Next instruction"}</span><Icon name="forward" size={14} />
               </button>
             </div>
           </div>
