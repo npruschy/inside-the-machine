@@ -67,5 +67,6 @@
 
 @media (max-width: 600px) {
   .rail ol { flex-wrap: wrap; justify-content: flex-start; gap: 8px; }
+  .stats div { padding: 12px; } .stats b { font-size: 1.45rem; }
   .rail-track { display: none; }
 }

@@ -332,8 +332,8 @@ table { border-collapse: collapse; width: 100%; }
 /* Narrow windows: the header and the stages panel give up their labels before any text can overlap. */
 @media (max-width: 1280px) { .wordmark { display: none; } .compile-group .pill { max-width: none; flex: none; } }
 .stages-panel { container-type: inline-size; }
-@container (max-width: 700px) { .pp-stages button:not(.on) span { display: none; } .pp-stages button { padding-inline: 4px; } .pp-instr { font-size: 12px; } }
-@container (max-width: 520px) { .pp-controls .btn { padding-inline: 8px; } .stages-panel .pp-row { gap: 8px; } }
+@container (max-width: 700px) { .pp-stages button:not(.on) span { display: none; } .pp-stages button { padding-inline: 4px; } .pp-stages button.on { flex: none; } .pp-instr { font-size: 12px; } }
+@container (max-width: 520px) { .pp-controls .btn { padding-inline: 8px; } .stages-panel .pp-row { gap: 8px; } .pp-stages button span { display: none; } .pp-stages button.on { flex: 1; } }
 
 /* The components tour: the virtual machine and the tour, and nothing else. */
 .tour-mode { height: 100vh; display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--bg-0); animation: app-in 400ms ease both; }
@@ -397,7 +397,10 @@ dialog::backdrop { background: transparent; }
 dialog:not([open]) { display: none; }
 
 @media (max-width: 1050px) {
-  .app:is(.ws-story, .ws-world, .ws-compiler, .ws-debugger, .code-hidden) .stage { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  /* One column whatever the workspace, level or code visibility. The splitter is hidden, so a multi-column template
+     from a more specific rule (the journey, the beginner debugger, hidden code) would push a panel into its 8px track. */
+  .app .stage { grid-template-columns: minmax(0, 1fr) !important; gap: 10px; }
+  .transport { flex: 1 1 auto; min-width: 0; }
   .app.ws-debugger.level-beginner .col.state { grid-column: auto; }
   .app.code-hidden .col.code { display: none; }
   .stage > .col, .stage > .world, .stage > .compiler-view { margin-left: 0; }
