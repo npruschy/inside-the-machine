@@ -59,6 +59,14 @@ gh run download RUN_ID --name verified-distribution --dir artifacts/verified-dis
 
 Serve the entire artifact over HTTPS with relative paths intact and use `application/wasm` for `llvm.wasm`. Deploy the shell, compiler assets, and their manifest together. Retain the old hashed JavaScript and CSS during a rolling deployment. A new service worker waits for tabs using the previous version to close.
 
+On GitHub Pages the workflow deploys the artifact itself. GitHub Free serves Pages only from public repositories, so push this branch as the default branch of a public repository:
+
+```sh
+git push https://github.com/OWNER/REPOSITORY.git public-release:main
+```
+
+Then set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**. After each successful run on the default branch, the `pages` job publishes `verified-distribution` at `https://OWNER.github.io/REPOSITORY/`. Until Pages builds from GitHub Actions, the run only notes that it skipped the deployment. The first run in a new repository also builds the compiler assets, which takes about three hours.
+
 Check the actual domain and subpath after deployment.
 
 1. With fresh site data, open the page, check that the assets load with the expected HTTP status and MIME type, and compile and run an example.
