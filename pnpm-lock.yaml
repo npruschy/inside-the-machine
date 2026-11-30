@@ -53,6 +53,9 @@ importers:
       '@codemirror/autocomplete':
         specifier: 6.19.0
         version: 6.19.0
+      '@codemirror/commands':
+        specifier: 6.11.1
+        version: 6.11.1
       '@codemirror/lang-cpp':
         specifier: 6.0.3
         version: 6.0.3
@@ -62,6 +65,9 @@ importers:
       '@codemirror/lint':
         specifier: 6.9.0
         version: 6.9.0
+      '@codemirror/search':
+        specifier: 6.7.2
+        version: 6.7.2
       '@codemirror/state':
         specifier: 6.7.6
         version: 6.7.6

@@ -1,14 +1,15 @@
 // The C editor: CodeMirror 6 mounted in a shadow root. CodeMirror then installs its styles as constructable
 // stylesheets when the browser supports them. The shadow root keeps the editor theme isolated from the app.
-import { autocompletion, completeAnyWord, completeFromList } from "@codemirror/autocomplete";
+import { autocompletion, closeBrackets, closeBracketsKeymap, completeAnyWord, completeFromList, completionKeymap } from "@codemirror/autocomplete";
+import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { cpp, cppLanguage } from "@codemirror/lang-cpp";
-import { lintGutter, setDiagnostics, type Diagnostic } from "@codemirror/lint";
-import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
-import { Annotation, Prec, RangeSet, StateEffect, StateField, type Extension } from "@codemirror/state";
+import { lintKeymap, setDiagnostics, type Diagnostic } from "@codemirror/lint";
+import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
+import { HighlightStyle, bracketMatching, defaultHighlightStyle, foldGutter, foldKeymap, indentOnInput, indentUnit, syntaxHighlighting } from "@codemirror/language";
+import { Annotation, EditorState, Prec, RangeSet, StateEffect, StateField, type Extension } from "@codemirror/state";
 import { tags as t } from "@lezer/highlight";
 import { oneDark } from "@codemirror/theme-one-dark";
-import { Decoration, EditorView, GutterMarker, gutter, type DecorationSet } from "@codemirror/view";
-import { basicSetup } from "codemirror";
+import { Decoration, EditorView, GutterMarker, ViewPlugin, crosshairCursor, drawSelection, dropCursor, gutter, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers, rectangularSelection, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { useEffect, useRef } from "react";
 import { useApp } from "./store";
 import type { Controller } from "./controller";
@@ -119,13 +120,71 @@ const accessibleSyntax = Prec.highest(syntaxHighlighting(HighlightStyle.define([
   { tag: [t.keyword, t.controlKeyword, t.definitionKeyword, t.operatorKeyword, t.moduleKeyword], color: "#dfadf2" },
 ])));
 
+/**
+ * A wrapped line continues under its own code, not under the line number (VS Code's "same" wrapping indent).
+ * Each line gets a class for its indentation; the theme gives every class the matching hanging padding. Classes, not
+ * a style attribute: the strict CSP does not allow inline styles.
+ */
+const MAX_INDENT = 40;
+const hangingIndent = ViewPlugin.fromClass(class {
+  decorations: DecorationSet;
+  constructor(view: EditorView) { this.decorations = this.build(view); }
+  update(u: ViewUpdate) { if (u.docChanged || u.viewportChanged) this.decorations = this.build(u.view); }
+  build(view: EditorView): DecorationSet {
+    const marks = [];
+    for (const { from, to } of view.visibleRanges) {
+      for (let pos = from; pos <= to;) {
+        const line = view.state.doc.lineAt(pos);
+        const lead = /^[ \t]*/.exec(line.text)![0];
+        const cols = Math.min(MAX_INDENT, [...lead].reduce((n, c) => n + (c === "\t" ? 4 : 1), 0));
+        if (cols > 0) marks.push(Decoration.line({ class: `cm-ind-${cols}` }).range(line.from));
+        pos = line.to + 1;
+      }
+    }
+    return Decoration.set(marks, true);
+  }
+}, { decorations: (v) => v.decorations });
+
+const indentRules: Record<string, Record<string, string>> = {};
+for (let n = 1; n <= MAX_INDENT; n++) indentRules[`.cm-line.cm-ind-${n}`] = { paddingLeft: `calc(8px + ${n}ch)`, textIndent: `-${n}ch` };
+
+/**
+ * What a code editor is expected to do (the same pieces as CodeMirror's basicSetup), tuned the way VS Code behaves:
+ * four-space indentation, Tab indents, long lines wrap instead of being cut, folding arrows only on hover.
+ */
+const editorSetup: Extension = [
+  lineNumbers(), highlightActiveLineGutter(), highlightSpecialChars(), history(),
+  foldGutter({ openText: "\u2304", closedText: "\u203a" }),
+  drawSelection(), dropCursor(), EditorState.allowMultipleSelections.of(true), indentOnInput(),
+  syntaxHighlighting(defaultHighlightStyle, { fallback: true }), bracketMatching(), closeBrackets(),
+  rectangularSelection(), crosshairCursor(), highlightActiveLine(), highlightSelectionMatches(),
+  indentUnit.of("    "), EditorState.tabSize.of(4), EditorView.lineWrapping, hangingIndent,
+  keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap, ...completionKeymap, ...lintKeymap, indentWithTab]),
+];
+
 const theme = EditorView.theme({
+  // The editor fills its whole panel: one background from the first line to the bottom edge, no seam below the code.
   "&": { height: "100%", fontSize: "13.5px" },
-  ".cm-scroller": { fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" },
-  // More specific than the one-dark theme's own gutter colour (#7d8799 has only 3.9:1 on its background).
-  "&.cm-editor .cm-gutters, &.cm-editor .cm-gutterElement": { color: "#b4bccb" },
-  ".cm-bp-gutter": { width: "16px", cursor: "pointer" },
-  ".cm-bp": { color: "#f87171", fontSize: "12px", paddingLeft: "3px" },
+  "&.cm-editor": { backgroundColor: "#1e2128" },
+  ".cm-scroller": { fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace", lineHeight: "1.65", overflow: "auto", scrollbarWidth: "thin", scrollbarColor: "#3b4252 transparent" },
+  ".cm-content": { padding: "8px 0 32px" },
+  ".cm-line": { padding: "0 12px 0 8px" },
+  ...indentRules,
+  // Gutters: compact, like VS Code. The line numbers are quiet, the folding arrows only appear on hover.
+  "&.cm-editor .cm-gutters": { backgroundColor: "#1e2128", border: "none", color: "#9aa3b5" },
+  "&.cm-editor .cm-gutterElement": { color: "#9aa3b5" },
+  ".cm-lineNumbers .cm-gutterElement": { padding: "0 4px 0 2px", minWidth: "24px", fontSize: "12.5px" },
+  "&.cm-editor .cm-activeLineGutter": { backgroundColor: "transparent" },
+  "&.cm-editor.cm-focused .cm-activeLineGutter": { color: "#d4d9e3" },
+  ".cm-foldGutter .cm-gutterElement": { width: "12px", padding: "0", textAlign: "center", opacity: "0", transition: "opacity 120ms", cursor: "pointer" },
+  ".cm-gutters:hover .cm-foldGutter .cm-gutterElement": { opacity: "0.9" },
+  ".cm-bp-gutter": { width: "14px", cursor: "pointer" },
+  ".cm-gutter-lint": { display: "none" },
+  ".cm-bp": { color: "#f87171", fontSize: "12px", paddingLeft: "1px" },
+  "&.cm-editor .cm-activeLine": { backgroundColor: "transparent" },
+  "&.cm-editor.cm-focused .cm-activeLine": { backgroundColor: "rgba(255, 255, 255, 0.045)" },
+  "&.cm-editor .cm-cursor": { borderLeftColor: "#e6e9ef", borderLeftWidth: "2px" },
+  "&.cm-editor .cm-selectionBackground, &.cm-editor.cm-focused .cm-selectionBackground": { backgroundColor: "rgba(80, 132, 255, 0.32)" },
   ".cm-exec-line": { backgroundColor: "#30313c", boxShadow: "inset 3px 0 0 #facc15" },
   // The line picked in another panel: a clear amber band, different from the execution line's bar.
   ".cm-linked-line": { backgroundColor: "rgba(250, 204, 21, 0.28)", boxShadow: "inset 3px 0 0 #fde047, inset 0 0 0 1px rgba(250, 204, 21, 0.55)" },
@@ -141,17 +200,18 @@ export function Editor({ controller }: { controller: Controller }) {
     const shadow = el.shadowRoot ?? el.attachShadow({ mode: "open" });
     const mount = document.createElement("div");
     mount.className = "cm-host";
+    mount.style.height = "100%"; // CSSOM, not an inline style attribute: the strict CSP allows it
     shadow.replaceChildren(mount);
     const ed = new EditorView({
       doc: useApp.getState().source,
       root: shadow,
       parent: mount,
       extensions: [
-        basicSetup, cpp(), oneDark, accessibleSyntax, theme, lintGutter(),
+        breakpointGutter((line) => controller.toggleBreakpoint(line)),
+        editorSetup, cpp(), oneDark, accessibleSyntax, theme,
         cppLanguage.data.of({ autocomplete: completeFromList([...C_WORDS.map((w) => ({ label: w, type: "keyword" })), ...LIBC.map((f) => ({ label: f, type: "function" }))]) }),
         cppLanguage.data.of({ autocomplete: completeAnyWord }),
         autocompletion(),
-        breakpointGutter((line) => controller.toggleBreakpoint(line)),
         lineDecoration("cm-exec-line", execLine),
         lineDecoration("cm-linked-line", linkedLine),
         nodeMark,
