@@ -23,6 +23,8 @@ async function setSpeed(page: Page, label: "Slow" | "Normal" | "Fast" | "Maximum
 
 /** Clicks the breakpoint gutter next to `line` (1-based). */
 async function toggleBreakpoint(page: Page, line: number) {
+  // The editor scrolls inside its panel: bring the line into view first, as a person would, then click its gutter.
+  await page.locator(".cm-line").nth(line - 1).scrollIntoViewIfNeeded();
   const row = await page.locator(".cm-line").nth(line - 1).boundingBox();
   const gutter = await page.locator(".cm-bp-gutter").boundingBox();
   await page.mouse.click(gutter!.x + gutter!.width / 2, row!.y + row!.height / 2);

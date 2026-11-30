@@ -36,7 +36,7 @@ export const CHAPTERS: Chapter[] = [
   { id: "ast", rail: "Tree", title: "Building the syntax tree", tool: "Clang · parser", stage: "ast",
     text: "The tokens are arranged into a tree that mirrors the structure of the program: functions, statements, expressions.",
     why: "The tree is how the compiler understands what you meant. Selecting code highlights its node.",
-    try: "Select x * x in the editor, or open a tree node." },
+    try: "Select an expression in the editor, or open a tree node." },
   { id: "ir", rail: "LLVM IR", title: "Translating to LLVM IR", tool: "Clang · code generator", stage: "ir",
     text: "The tree becomes LLVM IR, a representation that several processor backends understand.",
     why: "The instruction set is selected later. Some IR details already reflect the target, such as pointer width and data layout.",
