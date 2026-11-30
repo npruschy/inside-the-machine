@@ -151,7 +151,7 @@ export function Story({ onRun, onTour }: { onRun: () => void; onTour: () => void
           {ch.id === "run" && (
             <div className="run-card">
               <StagesDemo />
-              <ul className="parts-grid" aria-label="The parts of the CPU">
+              <ul className="parts-grid" aria-label="The parts of the machine">
                 {PARTS.map((p, i) => <li key={p.id} style={{ animationDelay: `${i * 70 + 150}ms` }}><b>{i + 1}</b><span>{p.title}</span><small>{p.text.split(". ")[0]!.replace(/\.$/, "")}.</small></li>)}
               </ul>
               <button type="button" className="cta primary" onClick={onRun} data-testid="run-on-cpu">Run it on the CPU <Icon name="arrow-right" size={16} /></button>
