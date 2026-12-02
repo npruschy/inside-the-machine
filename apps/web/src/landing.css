@@ -44,9 +44,9 @@
 .pipe-card.lit { border-color: rgba(250,204,21,.6); background: linear-gradient(180deg, rgba(250,204,21,.1), rgba(250,204,21,.03)); box-shadow: 0 0 34px rgba(250,204,21,.16); }
 .pipe-link { width: 40px; height: 34px; overflow: visible; }
 .pipe-link path { stroke: var(--line-strong); stroke-width: 2; stroke-dasharray: 3 4; fill: none; }
-.pipe-link .dot { fill: var(--accent); opacity: 0; cy: 0; }
+.pipe-link .dot { fill: var(--accent); opacity: 0; }
 .pipe-link .dot.go { opacity: 1; animation: travel 1.1s ease-in-out both; filter: drop-shadow(0 0 6px var(--accent)); }
-@keyframes travel { from { cy: 0; opacity: 1; } to { cy: 28; opacity: 1; } }
+@keyframes travel { from { transform: translateY(0); opacity: 1; } to { transform: translateY(28px); opacity: 1; } }
 .pipe-cpu { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; width: min(100%, 340px); margin-top: 2px; }
 .pipe-stage { padding: 10px 4px; border-radius: 10px; background: var(--bg-3); border: 1px solid var(--line); text-align: center; font-size: 11.5px; color: var(--muted); display: grid; gap: 3px; transition: transform 350ms, box-shadow 350ms; }
 .pipe-stage b { font: 700 11px var(--mono); color: var(--faint); }

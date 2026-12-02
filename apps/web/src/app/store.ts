@@ -114,6 +114,8 @@ export interface AppState {
   autoplay: boolean;
   /** When the student last moved on the timeline (the automatic mode waits a moment after it). */
   lastSeekAt: number;
+  /** The next step would run code that is not the student's: the card asks whether to watch it or skip it. */
+  libraryPrompt: { from: number; to: number; reason: string; kind: "before" | "library" | "after" } | null;
   /** Narrated walk: forward moves through the stages of an instruction before running the next one. */
   narrate: boolean;
   /** The stage being shown of the last executed instruction (null: no walk in progress). */
@@ -182,6 +184,7 @@ export const useApp = create<AppState>(() => ({
   codeTab: "c",
   autoplay: false,
   lastSeekAt: 0,
+  libraryPrompt: null,
   warnOnLeave: true,
   walk: null,
   parts: null,

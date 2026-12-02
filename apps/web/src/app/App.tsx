@@ -20,6 +20,7 @@ import { Splitter } from "./Splitter";
 import { PANELS, useApp } from "./store";
 import { Tour } from "./Tour";
 import { FinishCard } from "./FinishCard";
+import { LibraryPrompt } from "./LibraryPrompt";
 import { LegalDialog } from "./Legal";
 import { Shortcuts } from "./Shortcuts";
 import { TourMode } from "./TourMode";
@@ -98,6 +99,7 @@ export function App({ controller }: { controller: Controller }) {
         <Shortcuts open={help} setOpen={setHelp} />
         <LegalDialog />
         {(workspace === "world" || workspace === "debugger") && <FinishCard controller={controller} />}
+        {(workspace === "world" || workspace === "debugger") && <LibraryPrompt controller={controller} />}
         {error && <p className="bad banner" role="alert">{error}</p>}
         <main className="stage">
           <div className="col code">

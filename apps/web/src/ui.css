@@ -470,3 +470,17 @@ dialog:not([open]) { display: none; }
   .stages-panel .pp-stages button:not(.on) span { display: none; }
   .stages-panel .pp-stages button { padding-inline: 6px; } .stages-panel .pp-stages button.on { flex: none; }
 }
+
+/* The question before stepping over code that is not the student's: watch it or skip it */
+.lib-card { position: fixed; left: 50%; top: 70px; transform: translateX(-50%); z-index: 40; width: min(560px, calc(100vw - 24px)); display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; padding: 16px 44px 16px 16px; border-radius: 18px; background: linear-gradient(180deg, rgba(20, 28, 44, 0.97), rgba(11, 16, 26, 0.97)); border: 1px solid rgba(56, 189, 248, 0.45); box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.08), 0 24px 70px rgba(0, 0, 0, 0.65), 0 0 38px rgba(56, 189, 248, 0.18); backdrop-filter: blur(16px); animation: lib-in 360ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes lib-in { from { opacity: 0; transform: translate(-50%, -12px) scale(0.97); } }
+.lib-icon { grid-row: 1 / span 2; align-self: start; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: var(--grad); color: var(--accent-ink); box-shadow: 0 0 22px rgba(56, 189, 248, 0.4); }
+.lib-text h2 { margin: 0 0 4px; font-size: 15.5px; letter-spacing: -0.01em; text-transform: none; color: var(--fg); }
+.lib-text p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.lib-text b { color: var(--fg); } .lib-text code { font: 12px var(--mono); padding: 1px 6px; border-radius: 6px; background: var(--bg-3); border: 1px solid var(--line); color: var(--fg); }
+.lib-actions { grid-column: 2; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.lib-actions .btn { gap: 8px; padding: 8px 14px; }
+.lib-close { position: absolute; top: 10px; right: 10px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; border: 0; background: transparent; color: var(--faint); cursor: pointer; }
+.lib-close:hover { background: var(--bg-3); color: var(--fg); }
+@media (prefers-reduced-motion: reduce) { .lib-card { animation: none; } }
+@media (max-width: 520px) { .lib-card { top: 60px; grid-template-columns: 1fr; } .lib-icon { display: none; } .lib-actions { grid-column: 1; } }

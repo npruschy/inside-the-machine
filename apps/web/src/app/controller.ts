@@ -27,6 +27,8 @@ export const SPEEDS = [
 ] as const;
 
 /** Instructions per request while running: short enough to pause promptly, long enough to be fast. */
+/** Skipping at least this many instructions of library code in one step asks the student first. */
+const LIBRARY_PROMPT_MIN = 8;
 const CHUNK = 400_000;
 /** Lines a "Run" shows one by one at Slow/Normal/Fast speed before it continues at full speed. */
 const ANIMATED_RUN_LINES = 40;
@@ -148,6 +150,7 @@ export class Controller {
     this.pause();
     this.resume = null;
     this.pendingSeek = null;
+    this.walkLibrary = false;
     set({ busy: true, workspace: opts.workspace ?? "story", chapter: 0, tour: null });
     this.loaded = false;
     this.timelineFrontier = -1;
@@ -261,7 +264,7 @@ export class Controller {
     const view = await emu.request<View>({ op: "view", step });
     if (emu !== this.emu) return null;
     // A new position ends the user's cross-highlighting selection: the panels follow the execution again.
-    set({ view, selectedAddress: null, selectedLine: null });
+    set({ view, selectedAddress: null, selectedLine: null, libraryPrompt: null });
     this.refresh(view);
     return view;
   }
@@ -354,11 +357,13 @@ export class Controller {
     const st = useApp.getState();
     if (!this.emu || !this.loaded || !st.view || st.busy) return;
     set({ busy: true, error: null });
+    this.inCommand = true;
     try {
       await fn(st.view, this.token);
     } catch (e) {
       set({ error: (e as Error).message });
     } finally {
+      this.inCommand = false;
       set({ busy: false });
       // The student kept moving the timeline while a command ran: the last position wins.
       const pending = this.pendingSeek;
@@ -367,6 +372,10 @@ export class Controller {
   }
 
   private pendingSeek: number | null = null;
+  /** The student chose to go through library code instruction by instruction: it lasts until their own code is reached. */
+  private walkLibrary = false;
+  /** True while a command (a step, a run) is in flight, as opposed to the load that precedes the first one. */
+  private inCommand = false;
 
   /** Moves forward to the next match of `query` from the current step (null: to the end of the program). */
   private async forward(view: View, query: StepQuery | null, token: number, again: () => Promise<void>): Promise<AdvanceResult> {
@@ -385,16 +394,64 @@ export class Controller {
     return this.command(async (view, token) => {
       if (view.next === null && view.finished) return;
       const { includeLibrary, program } = useApp.getState();
-      if (includeLibrary || !program?.lines) {
-        if (view.step + 1 <= view.frontier) { await this.show(view.step + 1); return; }
+      if (includeLibrary || this.walkLibrary || !program?.lines) {
+        if (view.step + 1 <= view.frontier) { await this.show(view.step + 1); await this.endLibraryWalk(); return; }
         const r = await this.emu!.request<AdvanceResult>({ op: "advance", from: view.step + 1, query: null, maxSteps: 1 });
         if (r.reason === "input" && r.step === view.step) { this.waitForInput(() => this.stepInstruction()); return; }
         await this.show(Math.min(view.step + 1, r.step));
+        await this.endLibraryWalk();
         return;
       }
-      await this.forward(view, { kind: "userCode" }, token, () => this.stepInstruction());
+      await this.forwardAsking(view, token);
     });
   }
+
+  /**
+   * Like `forward` to the next instruction of the student's code, but when that means skipping a long stretch of code
+   * they did not write (printf, scanf, start-up...) it stops and asks first: watch it all, or jump to their next line.
+   */
+  private async forwardAsking(view: View, token: number, askOnly = false): Promise<void> {
+    const r = await this.seek(view.step + 1, { kind: "userCode" }, token);
+    if (token === this.token && r.step - view.step - 1 >= LIBRARY_PROMPT_MIN) {
+      // Three situations: before the student's code has started, in the middle of it (a library call), and after it
+      // has finished (only the library's clean-up is left).
+      const last = await this.emu!.request<number>({ op: "locate", from: view.step + 1, direction: "backward", query: { kind: "userCode" } });
+      const kind = last < 0 ? "before" : r.reason === "end" ? "after" : "library";
+      set({ libraryPrompt: { from: view.step, to: r.step, reason: r.reason, kind }, autoplay: false });
+      return;
+    }
+    if (askOnly) return; // nothing to ask: the next tick of the automatic mode moves on as usual
+    await this.show(r.step);
+    if (r.reason === "input") this.waitForInput(() => this.stepInstruction());
+  }
+
+  /**
+   * The answer to the library card: jump past the library code to the student's next line, or run it all as usual,
+   * one instruction at a time (the timeline can still jump over it afterwards).
+   */
+  answerLibrary(runAll: boolean): Promise<void> {
+    const p = useApp.getState().libraryPrompt;
+    if (!p) return Promise.resolve();
+    set({ libraryPrompt: null });
+    if (runAll) this.walkLibrary = true;
+    return this.command(async (view) => {
+      if (view.step !== p.from) { this.walkLibrary = false; return; } // the student moved on meanwhile
+      if (runAll) { await this.show(p.from + 1); return; }
+      await this.show(p.to);
+      if (p.reason === "input") this.waitForInput(() => this.stepInstruction());
+    });
+  }
+
+  /** Back to skipping library code once the walk through it reaches the student's own code again. */
+  private async endLibraryWalk(): Promise<void> {
+    if (!this.walkLibrary || !this.emu) return;
+    const v = useApp.getState().view;
+    if (!v) return;
+    const k = await this.emu.request<number>({ op: "locate", from: v.step + 1, direction: "backward", query: { kind: "userCode" } });
+    if (k === v.step) this.walkLibrary = false;
+  }
+
+  dismissLibrary(): void { set({ libraryPrompt: null }); }
 
   /** Next C line, entering called functions that have debug information ("step into"). */
   stepLine(): Promise<void> {
@@ -410,20 +467,42 @@ export class Controller {
     return this.command(async (view) => {
       if (view.step <= 0) return;
       const { includeLibrary, program } = useApp.getState();
-      if (includeLibrary || !program?.lines) { await this.show(view.step - 1); return; }
+      if (includeLibrary || this.walkLibrary || !program?.lines) { await this.show(view.step - 1); return; }
       const k = await this.emu!.request<number>({ op: "locate", from: view.step, direction: "backward", query: { kind: "userCode" } });
       await this.show(k >= 0 ? k : 0);
     });
   }
 
   /** "Forward" / "Back": one instruction or one line of C, as the granularity of the current view says. */
-  forwardStep(fromAuto = false): Promise<void> {
+  async forwardStep(fromAuto = false): Promise<void> {
     if (!fromAuto) set({ autoplay: false }); // stepping by hand takes over from the automatic mode
+    if (fromAuto && await this.resumeAtUserCode()) {
+      // Landed on the last instruction of the student's code: if the next step runs library code, ask right away
+      // instead of making them wait a whole stage for the question.
+      await this.command(async (v, token) => { await this.forwardAsking(v, token, true); });
+      return;
+    }
     const { granularity, workspace, program } = useApp.getState();
     const by = granularity[workspace === "world" ? "world" : "debugger"];
     if (by !== "line" && this.walkTo(+1)) return Promise.resolve();
     if (by === "line" && program?.lines) return this.stepLine();
     return this.stepInstructionNarrated();
+  }
+
+  /**
+   * When the timeline was left inside library code (printf, start-up), the automatic mode resumes from the start of
+   * the last instruction of the student's code before that point, so it carries on from a place that can be followed
+   * instead of jumping to wherever the library call ends. True when it moved there (that is the step for this tick).
+   */
+  private async resumeAtUserCode(): Promise<boolean> {
+    const { includeLibrary, program, view } = useApp.getState();
+    if (includeLibrary || this.walkLibrary || !program?.lines || !view || !this.emu) return false;
+    let moved = false;
+    await this.command(async (v) => {
+      const k = await this.emu!.request<number>({ op: "locate", from: v.step + 1, direction: "backward", query: { kind: "userCode" } });
+      if (k >= 0 && k < v.step) { await this.show(k); moved = true; }
+    });
+    return moved;
   }
 
   /**
@@ -478,9 +557,16 @@ export class Controller {
    */
   goTo(step: number): Promise<void> {
     const st = useApp.getState();
-    set({ lastSeekAt: Date.now() });
+    // Choosing a position by hand takes over from the automatic mode, like any other manual step: the view stays
+    // exactly where the student put it instead of carrying on (which from library code could run to the end).
+    set({ lastSeekAt: Date.now(), autoplay: false });
     if (st.running) this.pause();
-    if (st.busy) { this.pendingSeek = step; return Promise.resolve(); }
+    if (st.busy) {
+      // A step or run still in flight is cancelled at its next chunk, so the slider never waits for it to finish.
+      if (this.inCommand) this.token++;
+      this.pendingSeek = step;
+      return Promise.resolve();
+    }
     return this.command(async (view) => { await this.show(Math.max(0, Math.min(step, view.frontier))); });
   }
 

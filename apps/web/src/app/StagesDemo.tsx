@@ -19,13 +19,13 @@ export function StagesDemo() {
         <span className="pipe-tag">C</span>
         <code><span className="kw">int</span> c = a + b;</code>
       </div>
-      <svg className="pipe-link" viewBox="0 0 40 28"><path d="M20 0 V28" /><circle className={s >= 0 ? "dot go" : "dot"} cx="20" r="3" /></svg>
+      <svg className="pipe-link" viewBox="0 0 40 28"><path d="M20 0 V28" /><circle className={s >= 0 ? "dot go" : "dot"} cx="20" cy="0" r="3" /></svg>
       <div className={"pipe-card pipe-asm" + (s >= 1 ? " lit" : "")}>
         <span className="pipe-tag">RISC-V</span>
         <code><span className="op">add</span> a2, a0, a1</code>
         <small className="hex">0x00b50633</small>
       </div>
-      <svg className="pipe-link" viewBox="0 0 40 28"><path d="M20 0 V28" /><circle className={s >= 1 ? "dot go" : "dot"} cx="20" r="3" /></svg>
+      <svg className="pipe-link" viewBox="0 0 40 28"><path d="M20 0 V28" /><circle className={s >= 1 ? "dot go" : "dot"} cx="20" cy="0" r="3" /></svg>
       <div className="pipe-cpu">
         {STAGES.map((n, i) => (
           <div key={n} className={"pipe-stage" + (s === i ? " on" : s > i ? " done" : "")}><b>{i + 1}</b>{n}</div>
