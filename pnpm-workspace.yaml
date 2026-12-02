@@ -3,5 +3,7 @@ packages:
   - packages/*
 
 overrides:
-  # GHSA-g3hv-75wg-m249 has no fix on the minimatch 10 line.
-  '@typescript-eslint/typescript-estree>minimatch': 11.0.1
+  # GHSA-g3hv-75wg-m249 has no fix on the minimatch 10 line; 11.0.8 also fixes GHSA-cf2h-pxjq-68xw and GHSA-c859-jr93-m5j4.
+  '@typescript-eslint/typescript-estree>minimatch': 11.0.8
+  # GHSA-ghv9-86vm-4v8m: fixed from 7.1.0 (development tooling only, nothing of this ships in the site).
+  'eslint>cross-spawn': 7.1.2
