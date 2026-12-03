@@ -81,6 +81,13 @@ export async function command(page: Page, cmd: string) {
     await page.locator(`[data-cmd=${cmd}]`).click();
   }
   await expect(page.locator("[role=toolbar][data-idle=true]")).toBeVisible({ timeout: 60_000 });
+  // Stepping forward over a long stretch of code that is not the student's asks first (watch it or skip it). These
+  // helpers move through the program as a person who wants to reach their own next line, so they skip it.
+  if (st?.[1] === "forward" && (await page.getByTestId("library-prompt").isVisible())) {
+    await page.getByTestId("library-skip").click();
+    await expect(page.getByTestId("library-prompt")).toBeHidden();
+    await expect(page.locator("[role=toolbar][data-idle=true]")).toBeVisible({ timeout: 60_000 });
+  }
 }
 
 /** Text of a variable row in the innermost frame, e.g. "int total = 3 @ 0x00ffffe0". */
